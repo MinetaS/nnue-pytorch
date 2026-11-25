@@ -195,38 +195,9 @@ class SimpleTrainer:
             logger.log_metrics(metrics, step=step)
 
     def _training_step(self, batch):
-        if self._ddp_model is not None:
-            # DDP wraps the inner NNUEModel; run its forward to get scorenet,
-            # then compute the loss on the plain NNUE object.
-            (
-                us,
-                them,
-                white_indices,
-                black_indices,
-                _outcome,
-                _score,
-                layer_stack_indices,
-            ) = batch
-            quantize = self.global_step >= self.model.config.fake_quant_warmup_steps
-            scorenet = self._ddp_model(
-                us,
-                them,
-                white_indices,
-                black_indices,
-                layer_stack_indices,
-                self.model.config.use_fake_act_quantization and quantize,
-                self.model.config.use_fake_weight_quantization and quantize,
-            )
-            loss = _unwrap_module(self.model).compute_loss_with_scorenet(
-                scorenet, batch, self.global_step
-            )
-            _unwrap_module(self.model).loss_metrics["train_loss_epoch"].update(
-                loss.detach()
-            )
-            outputs = {"loss": loss, "train_loss": loss.detach()}
-        else:
-            outputs = self.model.train_step(batch, self.current_epoch, self.global_step)
-        return outputs
+        return self.model.train_step(
+            batch, self.current_epoch, self.global_step, forward_model=self._ddp_model
+        )
 
     # ------------------------------------------------------------------
     # Checkpointing

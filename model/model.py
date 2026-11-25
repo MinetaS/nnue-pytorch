@@ -98,7 +98,9 @@ class NNUEModel(nn.Module):
         black_indices: torch.Tensor,
         fake_quantize_acts: bool,
         fake_quantize_weights: bool,
-    ) -> torch.Tensor:
+        *,
+        ft_l0_a: float = 0.0,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         return self.input(
             us,
             them,
@@ -106,6 +108,7 @@ class NNUEModel(nn.Module):
             black_indices,
             fake_quantize_acts,
             fake_quantize_weights,
+            ft_l0_a=ft_l0_a,
         )
 
     def forward(
@@ -117,19 +120,28 @@ class NNUEModel(nn.Module):
         layer_stack_indices: torch.Tensor,
         fake_quantize_acts: bool = True,
         fake_quantize_weights: bool = True,
+        *,
+        ft_l0_a: float = 0.0,
     ):
         layer_stack_indices = self.layer_stacks.stack_remap[layer_stack_indices]
 
-        l0_ = self.forward_ft(
+        ft_output = self.forward_ft(
             us,
             them,
             white_indices,
             black_indices,
             fake_quantize_acts,
             fake_quantize_weights,
+            ft_l0_a=ft_l0_a,
         )
+        if ft_l0_a:
+            l0_, soft_l0 = ft_output
+        else:
+            l0_ = ft_output
         x = self.layer_stacks(
             l0_, layer_stack_indices, fake_quantize_acts, fake_quantize_weights
         )
 
+        if ft_l0_a:
+            return x, soft_l0
         return x

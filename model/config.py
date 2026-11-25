@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -122,6 +123,10 @@ class LossParams:
 
 @dataclass(kw_only=True)
 class NNUEConfig(FeatureConfig):
+    ft_l0_weight: float = 0.0
+    """Weight on the regularization term over both perspectives."""
+    ft_l0_a: float = 128.0 * math.log(2)
+    """Exponential rate for normalized FT products. The default gives a product of 1/128 half weight."""
     use_fake_act_quantization: bool = True
     """Whether to use fake quantization with STE for activations during training."""
     use_fake_weight_quantization: bool = True

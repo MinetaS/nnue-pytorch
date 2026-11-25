@@ -152,7 +152,9 @@ class ComposedFeatureTransformer(nn.Module):
         fake_quantize_acts: bool,
         fake_quantize_weights: bool,
         backend: str = "auto",
-    ) -> torch.Tensor:
+        *,
+        ft_l0_a: float = 0.0,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         merged, bias = self.merged_weight_and_bias(fake_quantize_weights)
         ft_max_act = self.quantization.max_ft_activation
 
@@ -173,5 +175,11 @@ class ComposedFeatureTransformer(nn.Module):
         # When using fake quantization any correction factor
         # not equal 1.0 will lead to diverging discrete grids
         if fake_quantize_acts:
-            return self.quantization.fake_quantize_ft_act_and_correct(l0_)
-        return l0_ * self.quantization.l0_correction_factor
+            output = self.quantization.fake_quantize_ft_act_and_correct(l0_)
+        else:
+            output = l0_ * self.quantization.l0_correction_factor
+        if ft_l0_a:
+            # Use the paired products before the output is rounded to engine bytes.
+            soft_l0 = -torch.expm1(-ft_l0_a * l0_).sum(dim=1).mean()
+            return output, soft_l0
+        return output

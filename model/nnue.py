@@ -359,11 +359,20 @@ class NNUE(nn.Module):
 
     # --- Training step implementation ---
 
-    def train_step(self, batch, current_epoch, global_step):
+    def train_step(self, batch, current_epoch, global_step, forward_model=None):
         _ = current_epoch
-        loss = self.compute_loss(batch, global_step)
-        self.loss_metrics["train_loss_epoch"].update(loss)
-        return {"loss": loss, "train_loss": loss.detach()}
+        weight = self.config.ft_l0_weight
+        if weight:
+            scorenet, soft_l0 = self._forward_batch(
+                batch, global_step, forward_model, ft_l0_a=self.config.ft_l0_a
+            )
+            loss = self.compute_loss_with_scorenet(scorenet, batch, global_step)
+            loss = loss + weight * soft_l0
+        else:
+            loss = self.compute_loss(batch, global_step, forward_model)
+        train_loss = loss.detach()
+        self.loss_metrics["train_loss_epoch"].update(train_loss)
+        return {"loss": loss, "train_loss": train_loss}
 
     @torch.no_grad()
     def val_step(self, batch, current_epoch, global_step):
@@ -386,7 +395,13 @@ class NNUE(nn.Module):
 
         return hook
 
-    def compute_loss(self, batch: tuple[Tensor, ...], current_step: int):
+    def _forward_batch(
+        self,
+        batch: tuple[Tensor, ...],
+        current_step: int,
+        forward_model: nn.Module | None = None,
+        **forward_options,
+    ):
         quantize = current_step >= self.config.fake_quant_warmup_steps
         (
             us,
@@ -397,7 +412,9 @@ class NNUE(nn.Module):
             _score,
             layer_stack_indices,
         ) = batch
-        scorenet = self.model(
+        if forward_model is None:
+            forward_model = self.model
+        return forward_model(
             us,
             them,
             white_indices,
@@ -405,7 +422,13 @@ class NNUE(nn.Module):
             layer_stack_indices,
             self.config.use_fake_act_quantization and quantize,
             self.config.use_fake_weight_quantization and quantize,
+            **forward_options,
         )
+
+    def compute_loss(
+        self, batch: tuple[Tensor, ...], current_step: int, forward_model=None
+    ):
+        scorenet = self._forward_batch(batch, current_step, forward_model)
         return self.compute_loss_with_scorenet(scorenet, batch, current_step)
 
     def compute_loss_with_scorenet(

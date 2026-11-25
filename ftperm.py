@@ -672,7 +672,14 @@ def eval_act_mat(actmat: npt.NDArray[np.bool_]) -> float:
 def eval_perm_impl(
     actmat: npt.NDArray[np.bool_], perm: npt.NDArray[np.int_] | None = None
 ) -> None:
-    actmat = np.reshape(actmat, (actmat.shape[0] * 2, actmat.shape[1] // 2))
+    positions, width = actmat.shape
+    actmat = np.reshape(actmat, (positions * 2, width // 2))
+    # Each learned channel is shared by the two perspectives.
+    channel_hits = 2 * positions - np.count_nonzero(actmat, axis=0)
+    print(f"Mean nonzero L1 outputs per position: {channel_hits.sum() / positions:.6f}")
+    print(
+        f"FT channels active on this sample: {np.count_nonzero(channel_hits)}/{width // 2}"
+    )
 
     actmat_eval = eval_act_mat(actmat)
     print(f"Combined zeros in base matrix: {actmat_eval * 100:0.6f}")
