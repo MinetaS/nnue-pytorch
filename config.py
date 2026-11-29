@@ -40,6 +40,12 @@ class TrainingConfig:
     """Size of the device-side prefetching queue. Each slot costs ~300 MiB of
     GPU memory at batch size 131072, scaling with batch size."""
 
+    data_loader_threads: int = 2
+    """Number of threads that move batches from the C++ loader to the device,
+    each on its own CUDA stream. Raise this when the epoch report says
+    TRANSPORT BOUND. Each extra thread keeps one more batch on the GPU,
+    ~1.3 GiB at batch size 131072."""
+
     max_epochs: int = 800
     """Maximum number of epochs to train for."""
 
@@ -52,7 +58,7 @@ class TrainingConfig:
     num_workers: int = 1
     """Number of worker threads to use for data loading. Currently only works well for binpack."""
 
-    batch_size: int = 16384
+    batch_size: int = 131072
     """Number of positions per batch / per iteration."""
 
     threads: int = -1
@@ -91,7 +97,7 @@ class TrainingConfig:
     newer one, so last.ckpt always holds the newest fully-written
     epoch."""
 
-    epoch_size: int = 100_000_000
+    epoch_size: int = 1_073_741_824
     """Number of positions per epoch."""
 
     input_clipping_interval: int = 0

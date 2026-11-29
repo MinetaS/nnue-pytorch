@@ -244,6 +244,17 @@ class NNUE(nn.Module):
                 }
             )
 
+        # Merge the param groups with the identical (lr, weight_decay).
+        from collections import defaultdict
+
+        _merged = defaultdict(list)
+        for g in train_params:
+            _merged[(g["lr"], g["weight_decay"])].extend(g["params"])
+        train_params = [
+            {"params": params, "lr": lr, "weight_decay": wd}
+            for (lr, wd), params in _merged.items()
+        ]
+
         train_params = [group for group in train_params if len(group["params"]) > 0]
 
         return self.optimizer_wrapper.configure_optimizers(train_params)
@@ -382,7 +393,7 @@ class NNUE(nn.Module):
         return {"val_loss": loss}
 
     def prefetch_hook(self):
-        """``hook(batch)`` for the loader's prefetch thread (FixedNumBatchesDataset), or None: the
+        """``hook(batch)`` for the loader's prefetch thread (DevicePrefetcher), or None: the
         index-only work the model can do on a training batch once it is on the GPU, ahead of the
         step. It unpacks the batch as compute_loss does."""
         prepare = self.model.input.prefetch_preparer()
